@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const BASE_URL = "http://localhost:5000/api";
+const BASE_URL = "https://job-application-tracker-api-zid6.onrender.com";
 const API_URL = `${BASE_URL}/applications`;
 
 const STATUS_STYLES = {
