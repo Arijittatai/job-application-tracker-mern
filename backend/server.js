@@ -1,172 +1,204 @@
-import express from "express";
-import mongoose from "mongoose";
-import cors from "cors";
-import dotenv from "dotenv";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import Application from "./models/Application.js";
-import User from "./models/User.js";
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+require("dotenv").config();
 
-dotenv.config();
+const User = require("./models/User");
+const Application = require("./models/Application");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const JWT_SECRET = process.env.JWT_SECRET || "dev_secret_key";
 
 app.use(cors());
 app.use(express.json());
 
-// Verify Bearer JWT token and attach authenticated user ID to request
+// Auth middleware
 function authMiddleware(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res
-      .status(401)
-      .json({ error: "Authorization token missing. Please sign in." });
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+
+  if (!token) {
+    return res.status(401).json({ error: "Unauthorized: token missing." });
   }
 
-  const token = authHeader.split(" ")[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET);
     req.userId = decoded.userId;
     next();
   } catch (err) {
-    return res
-      .status(401)
-      .json({ error: "Invalid or expired token. Please sign in again." });
+    return res.status(401).json({ error: "Invalid or expired token." });
   }
 }
 
-// Register a new user
-app.post("/api/auth/signup", async (req, res) => {
+app.get("/", (req, res) => {
+  res.json({ status: "OK", message: "Job Application Tracker API is running" });
+});
+
+// Signup
+app.post("/auth/signup", async (req, res) => {
   try {
     const { name, email, password } = req.body;
+
     if (!name || !email || !password) {
       return res
         .status(400)
         .json({ error: "Name, email, and password are required." });
     }
+
     if (password.length < 6) {
       return res
         .status(400)
-        .json({ error: "Password must be at least 6 characters long." });
+        .json({ error: "Password must be at least 6 characters." });
     }
 
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res
-        .status(400)
-        .json({ error: "An account with this email already exists." });
+      return res.status(409).json({ error: "Email is already registered." });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
     const user = await User.create({
-      name,
-      email: email.toLowerCase(),
-      password: hashedPassword,
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
     });
 
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
+    const token = jwt.sign({ userId: user._id }, JWT_SECRET, {
       expiresIn: "7d",
     });
 
     res.status(201).json({
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: err.message || "Signup failed." });
   }
 });
 
-// Authenticate an existing user
-app.post("/api/auth/login", async (req, res) => {
+// Login
+app.post("/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
+
     if (!email || !password) {
       return res
         .status(400)
         .json({ error: "Email and password are required." });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch =
+      typeof user.comparePassword === "function"
+        ? await user.comparePassword(password)
+        : user.password === password;
+
     if (!isMatch) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
+    const token = jwt.sign({ userId: user._id }, JWT_SECRET, {
       expiresIn: "7d",
     });
 
     res.json({
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: err.message || "Login failed." });
   }
 });
 
-// Create a job application for the authenticated user
-app.post("/api/applications", authMiddleware, async (req, res) => {
+// Get all applications for logged-in user
+app.get("/applications", authMiddleware, async (req, res) => {
   try {
-    const created = await Application.create({
-      ...req.body,
-      userId: req.userId,
-    });
-    res.status(201).json(created);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Fetch all job applications belonging to the authenticated user
-app.get("/api/applications", authMiddleware, async (req, res) => {
-  try {
-    const items = await Application.find({ userId: req.userId }).sort({
+    const apps = await Application.find({ userId: req.userId }).sort({
       createdAt: -1,
     });
-    res.json(items);
+    res.json(apps);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: err.message || "Failed to fetch applications." });
   }
 });
 
-// Update status of a job application owned by the authenticated user
-app.patch("/api/applications/:id", authMiddleware, async (req, res) => {
+// Create application
+app.post("/applications", authMiddleware, async (req, res) => {
   try {
-    const { status } = req.body;
+    const { company, role, status, location, notes } = req.body;
+
+    if (!company || !role) {
+      return res
+        .status(400)
+        .json({ error: "Company and role are required." });
+    }
+
+    const created = await Application.create({
+      userId: req.userId,
+      company: company.trim(),
+      role: role.trim(),
+      status: status || "Applied",
+      location: location ? location.trim() : "",
+      notes: notes ? notes.trim() : "",
+    });
+
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to save application." });
+  }
+});
+
+// Update application status
+app.patch("/applications/:id", authMiddleware, async (req, res) => {
+  try {
     const updated = await Application.findOneAndUpdate(
       { _id: req.params.id, userId: req.userId },
-      { status },
+      { status: req.body.status },
       { new: true, runValidators: true }
     );
+
     if (!updated) {
       return res.status(404).json({ error: "Application not found." });
     }
+
     res.json(updated);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: err.message || "Failed to update status." });
   }
 });
 
-// Delete a job application owned by the authenticated user
-app.delete("/api/applications/:id", authMiddleware, async (req, res) => {
+// Delete application
+app.delete("/applications/:id", authMiddleware, async (req, res) => {
   try {
     const deleted = await Application.findOneAndDelete({
       _id: req.params.id,
       userId: req.userId,
     });
+
     if (!deleted) {
       return res.status(404).json({ error: "Application not found." });
     }
-    res.json({ message: "Application deleted successfully.", id: req.params.id });
+
+    res.json({ message: "Application deleted successfully.", id: deleted._id });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: err.message || "Failed to delete application." });
   }
 });
 

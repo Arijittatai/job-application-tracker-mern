@@ -84,7 +84,12 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+
+      const contentType = res.headers.get("content-type") || "";
+      const data = contentType.includes("application/json")
+        ? await res.json()
+        : { error: `Server returned status ${res.status} (non-JSON response).` };
+
       if (!res.ok) throw new Error(data.error || "Authentication failed.");
 
       localStorage.setItem("token", data.token);
@@ -681,9 +686,7 @@ export default function App() {
                   >
                     <select
                       value={app.status}
-                      onChange={(e) =>
-                        handleStatusChange(app._id, e.target.value)
-                      }
+                      onChange={(e) => handleStatusChange(app._id, e.target.value)}
                       style={{ ...inputStyle, padding: "7px 10px" }}
                     >
                       <option value="Applied">Applied</option>
