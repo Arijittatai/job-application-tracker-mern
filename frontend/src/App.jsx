@@ -11,6 +11,15 @@ const STATUS_STYLES = {
   Rejected: { bg: "#7f1d1d", color: "#fca5a5", border: "#dc2626" },
 };
 
+const EMPTY_FORM = {
+  company: "",
+  role: "",
+  status: "Applied",
+  location: "",
+  jobLink: "",
+  notes: "",
+};
+
 const inputStyle = {
   padding: "11px 13px",
   borderRadius: "8px",
@@ -19,7 +28,15 @@ const inputStyle = {
   color: "#f8fafc",
   fontSize: "14px",
   outline: "none",
+  width: "100%",
+  boxSizing: "border-box",
 };
+
+function getSafeUrl(url = "") {
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("token") || "");
@@ -39,18 +56,21 @@ export default function App() {
 
   // Tracker state
   const [applications, setApplications] = useState([]);
-  const [form, setForm] = useState({
-    company: "",
-    role: "",
-    status: "Applied",
-    location: "",
-    notes: "",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [banner, setBanner] = useState("");
+
+  function showBanner(message) {
+    setBanner(message);
+    setTimeout(() => {
+      setBanner((prev) => (prev === message ? "" : prev));
+    }, 3000);
+  }
 
   function authHeaders(includeJson = false) {
     const headers = { Authorization: `Bearer ${token}` };
@@ -64,7 +84,10 @@ export default function App() {
     setToken("");
     setUser(null);
     setApplications([]);
+    setEditingId(null);
+    setForm(EMPTY_FORM);
     setError("");
+    setBanner("");
   }
 
   async function handleAuthSubmit(e) {
@@ -138,6 +161,26 @@ export default function App() {
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
+  function handleStartEdit(appItem) {
+    setEditingId(appItem._id);
+    setForm({
+      company: appItem.company || "",
+      role: appItem.role || "",
+      status: appItem.status || "Applied",
+      location: appItem.location || "",
+      jobLink: appItem.jobLink || "",
+      notes: appItem.notes || "",
+    });
+    setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleCancelEdit() {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setError("");
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.company.trim() || !form.role.trim()) {
@@ -148,22 +191,35 @@ export default function App() {
     try {
       setSubmitting(true);
       setError("");
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: authHeaders(true),
-        body: JSON.stringify(form),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to save application.");
 
-      setApplications((prev) => [data, ...prev]);
-      setForm({
-        company: "",
-        role: "",
-        status: "Applied",
-        location: "",
-        notes: "",
-      });
+      if (editingId) {
+        const res = await fetch(`${API_URL}/${editingId}`, {
+          method: "PATCH",
+          headers: authHeaders(true),
+          body: JSON.stringify(form),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to update application.");
+
+        setApplications((prev) =>
+          prev.map((item) => (item._id === editingId ? data : item))
+        );
+        setEditingId(null);
+        setForm(EMPTY_FORM);
+        showBanner("Application updated successfully.");
+      } else {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: authHeaders(true),
+          body: JSON.stringify(form),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to save application.");
+
+        setApplications((prev) => [data, ...prev]);
+        setForm(EMPTY_FORM);
+        showBanner("Application added.");
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -185,6 +241,7 @@ export default function App() {
       setApplications((prev) =>
         prev.map((item) => (item._id === id ? data : item))
       );
+      showBanner(`Status updated to ${newStatus}.`);
     } catch (err) {
       setError(err.message);
     }
@@ -201,6 +258,10 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || "Failed to delete application.");
 
       setApplications((prev) => prev.filter((item) => item._id !== id));
+      if (editingId === id) {
+        handleCancelEdit();
+      }
+      showBanner("Application deleted.");
     } catch (err) {
       setError(err.message);
     }
@@ -214,7 +275,8 @@ export default function App() {
     const matchesSearch =
       !q ||
       item.company.toLowerCase().includes(q) ||
-      item.role.toLowerCase().includes(q);
+      item.role.toLowerCase().includes(q) ||
+      (item.location || "").toLowerCase().includes(q);
 
     return matchesStatus && matchesSearch;
   });
@@ -222,8 +284,10 @@ export default function App() {
   const counts = {
     Total: applications.length,
     Applied: applications.filter((item) => item.status === "Applied").length,
+    "OA/Test": applications.filter((item) => item.status === "OA/Test").length,
     Interview: applications.filter((item) => item.status === "Interview").length,
     Offer: applications.filter((item) => item.status === "Offer").length,
+    Rejected: applications.filter((item) => item.status === "Rejected").length,
   };
 
   if (!token) {
@@ -388,7 +452,7 @@ export default function App() {
         fontFamily: "system-ui, -apple-system, sans-serif",
       }}
     >
-      <div style={{ maxWidth: "820px", margin: "0 auto" }}>
+      <div style={{ maxWidth: "840px", margin: "0 auto" }}>
         <div
           style={{
             display: "flex",
@@ -396,14 +460,14 @@ export default function App() {
             alignItems: "flex-start",
             gap: "12px",
             flexWrap: "wrap",
-            marginBottom: "26px",
+            marginBottom: "24px",
           }}
         >
           <div>
             <h1
               style={{
                 marginTop: 0,
-                marginBottom: "10px",
+                marginBottom: "8px",
                 lineHeight: 1.2,
                 fontSize: "34px",
                 color: "#f8fafc",
@@ -421,7 +485,7 @@ export default function App() {
               }}
             >
               {user?.name ? `Welcome, ${user.name} — ` : ""}Track roles, interview
-              stages, and application notes in one place.
+              stages, job links, and notes in one place.
             </p>
           </div>
 
@@ -442,12 +506,29 @@ export default function App() {
           </button>
         </div>
 
+        {banner && (
+          <div
+            style={{
+              marginBottom: "18px",
+              padding: "10px 14px",
+              borderRadius: "10px",
+              backgroundColor: "#052e16",
+              border: "1px solid #16a34a",
+              color: "#86efac",
+              fontSize: "14px",
+              fontWeight: 500,
+            }}
+          >
+            {banner}
+          </div>
+        )}
+
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
             gap: "12px",
-            marginBottom: "26px",
+            marginBottom: "24px",
           }}
         >
           {Object.entries(counts).map(([label, value]) => (
@@ -480,59 +561,118 @@ export default function App() {
           style={{
             display: "grid",
             gap: "12px",
-            marginBottom: "30px",
+            marginBottom: "28px",
             backgroundColor: "#111827",
-            border: "1px solid #1e293b",
+            border: editingId ? "1px solid #2563eb" : "1px solid #1e293b",
             borderRadius: "14px",
             padding: "20px",
           }}
         >
-          <input
-            type="text"
-            name="company"
-            placeholder="Company Name (e.g. TCS, Infosys)"
-            value={form.company}
-            onChange={handleChange}
-            required
-            style={inputStyle}
-          />
-          <input
-            type="text"
-            name="role"
-            placeholder="Role (e.g. MERN Developer)"
-            value={form.role}
-            onChange={handleChange}
-            required
-            style={inputStyle}
-          />
-          <select
-            name="status"
-            value={form.status}
-            onChange={handleChange}
-            style={inputStyle}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "8px",
+            }}
           >
-            <option value="Applied">Applied</option>
-            <option value="OA/Test">OA/Test</option>
-            <option value="Interview">Interview</option>
-            <option value="Offer">Offer</option>
-            <option value="Rejected">Rejected</option>
-          </select>
-          <input
-            type="text"
-            name="location"
-            placeholder="Location (e.g. Kolkata / Remote)"
-            value={form.location}
-            onChange={handleChange}
-            style={inputStyle}
-          />
+            <h2 style={{ margin: 0, fontSize: "17px", color: "#f8fafc" }}>
+              {editingId ? "Edit Application" : "Add New Application"}
+            </h2>
+            {editingId && (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #475569",
+                  backgroundColor: "transparent",
+                  color: "#cbd5e1",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "12px",
+            }}
+          >
+            <input
+              type="text"
+              name="company"
+              placeholder="Company Name (e.g. TCS, Infosys)"
+              value={form.company}
+              onChange={handleChange}
+              required
+              style={inputStyle}
+            />
+            <input
+              type="text"
+              name="role"
+              placeholder="Role (e.g. MERN Developer)"
+              value={form.role}
+              onChange={handleChange}
+              required
+              style={inputStyle}
+            />
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "12px",
+            }}
+          >
+            <select
+              name="status"
+              value={form.status}
+              onChange={handleChange}
+              style={inputStyle}
+            >
+              <option value="Applied">Applied</option>
+              <option value="OA/Test">OA/Test</option>
+              <option value="Interview">Interview</option>
+              <option value="Offer">Offer</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+
+            <input
+              type="text"
+              name="location"
+              placeholder="Location (e.g. Kolkata / Remote)"
+              value={form.location}
+              onChange={handleChange}
+              style={inputStyle}
+            />
+
+            <input
+              type="url"
+              name="jobLink"
+              placeholder="Job Posting URL (optional)"
+              value={form.jobLink}
+              onChange={handleChange}
+              style={inputStyle}
+            />
+          </div>
+
           <textarea
             name="notes"
-            placeholder="Notes (interview date, referral, link...)"
+            placeholder="Notes (interview date, referral, compensation...)"
             rows={3}
             value={form.notes}
             onChange={handleChange}
             style={{ ...inputStyle, resize: "vertical" }}
           />
+
           <button
             type="submit"
             disabled={submitting}
@@ -540,14 +680,20 @@ export default function App() {
               padding: "11px 16px",
               borderRadius: "8px",
               border: "none",
-              backgroundColor: "#2563eb",
+              backgroundColor: editingId ? "#16a34a" : "#2563eb",
               color: "#ffffff",
               fontWeight: 600,
               fontSize: "14px",
               cursor: "pointer",
             }}
           >
-            {submitting ? "Saving..." : "Add Application"}
+            {submitting
+              ? editingId
+                ? "Updating..."
+                : "Saving..."
+              : editingId
+              ? "Save Changes"
+              : "Add Application"}
           </button>
         </form>
 
@@ -570,7 +716,7 @@ export default function App() {
         >
           <input
             type="text"
-            placeholder="Search by company or role..."
+            placeholder="Search by company, role, or location..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ ...inputStyle, flex: 1, minWidth: "200px" }}
@@ -579,7 +725,7 @@ export default function App() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            style={inputStyle}
+            style={{ ...inputStyle, width: "auto" }}
           >
             <option value="All">All Statuses</option>
             <option value="Applied">Applied</option>
@@ -612,13 +758,17 @@ export default function App() {
                 color: "#e2e8f0",
                 border: "#475569",
               };
+              const safeUrl = getSafeUrl(app.jobLink);
 
               return (
                 <li
                   key={app._id}
                   style={{
                     backgroundColor: "#111827",
-                    border: "1px solid #1e293b",
+                    border:
+                      editingId === app._id
+                        ? "1px solid #2563eb"
+                        : "1px solid #1e293b",
                     borderRadius: "12px",
                     padding: "16px",
                   }}
@@ -658,9 +808,27 @@ export default function App() {
                       marginTop: "8px",
                       color: "#94a3b8",
                       fontSize: "14px",
+                      display: "flex",
+                      gap: "14px",
+                      flexWrap: "wrap",
+                      alignItems: "center",
                     }}
                   >
-                    Location: {app.location || "Remote"}
+                    <span>Location: {app.location || "Remote"}</span>
+                    {safeUrl && (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{
+                          color: "#38bdf8",
+                          textDecoration: "none",
+                          fontWeight: 500,
+                        }}
+                      >
+                        View Job Link ↗
+                      </a>
+                    )}
                   </div>
 
                   {app.notes && (
@@ -682,12 +850,19 @@ export default function App() {
                       gap: "10px",
                       alignItems: "center",
                       marginTop: "12px",
+                      flexWrap: "wrap",
                     }}
                   >
                     <select
                       value={app.status}
-                      onChange={(e) => handleStatusChange(app._id, e.target.value)}
-                      style={{ ...inputStyle, padding: "7px 10px" }}
+                      onChange={(e) =>
+                        handleStatusChange(app._id, e.target.value)
+                      }
+                      style={{
+                        ...inputStyle,
+                        width: "auto",
+                        padding: "7px 10px",
+                      }}
                     >
                       <option value="Applied">Applied</option>
                       <option value="OA/Test">OA/Test</option>
@@ -695,6 +870,22 @@ export default function App() {
                       <option value="Offer">Offer</option>
                       <option value="Rejected">Rejected</option>
                     </select>
+
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(app)}
+                      style={{
+                        padding: "7px 13px",
+                        borderRadius: "8px",
+                        border: "1px solid #1d4ed8",
+                        backgroundColor: "#172554",
+                        color: "#93c5fd",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Edit
+                    </button>
 
                     <button
                       type="button"

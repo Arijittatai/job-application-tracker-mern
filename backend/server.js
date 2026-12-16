@@ -139,7 +139,7 @@ app.get("/applications", authMiddleware, async (req, res) => {
 
 app.post("/applications", authMiddleware, async (req, res) => {
   try {
-    const { company, role, status, location, notes } = req.body;
+    const { company, role, status, location, jobLink, notes } = req.body;
 
     if (!company || !role) {
       return res
@@ -153,6 +153,7 @@ app.post("/applications", authMiddleware, async (req, res) => {
       role: role.trim(),
       status: status || "Applied",
       location: location ? location.trim() : "",
+      jobLink: jobLink ? jobLink.trim() : "",
       notes: notes ? notes.trim() : "",
     });
 
@@ -164,9 +165,43 @@ app.post("/applications", authMiddleware, async (req, res) => {
 
 app.patch("/applications/:id", authMiddleware, async (req, res) => {
   try {
+    const updates = {};
+
+    if (req.body.company !== undefined) {
+      const trimmedCompany = String(req.body.company).trim();
+      if (!trimmedCompany) {
+        return res.status(400).json({ error: "Company name cannot be empty." });
+      }
+      updates.company = trimmedCompany;
+    }
+
+    if (req.body.role !== undefined) {
+      const trimmedRole = String(req.body.role).trim();
+      if (!trimmedRole) {
+        return res.status(400).json({ error: "Role cannot be empty." });
+      }
+      updates.role = trimmedRole;
+    }
+
+    if (req.body.status !== undefined) {
+      updates.status = req.body.status;
+    }
+
+    if (req.body.location !== undefined) {
+      updates.location = String(req.body.location).trim();
+    }
+
+    if (req.body.jobLink !== undefined) {
+      updates.jobLink = String(req.body.jobLink).trim();
+    }
+
+    if (req.body.notes !== undefined) {
+      updates.notes = String(req.body.notes).trim();
+    }
+
     const updated = await Application.findOneAndUpdate(
       { _id: req.params.id, userId: req.userId },
-      { status: req.body.status },
+      { $set: updates },
       { new: true, runValidators: true }
     );
 
@@ -176,7 +211,7 @@ app.patch("/applications/:id", authMiddleware, async (req, res) => {
 
     res.json(updated);
   } catch (err) {
-    res.status(400).json({ error: err.message || "Failed to update status." });
+    res.status(400).json({ error: err.message || "Failed to update application." });
   }
 });
 

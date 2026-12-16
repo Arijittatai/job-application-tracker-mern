@@ -28,6 +28,11 @@ const applicationSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    jobLink:  {
+      type: String,
+      trim: true,
+      default: "",
+    },
     notes: {
       type: String,
       trim: true,
