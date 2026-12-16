@@ -954,6 +954,8 @@ export default function App() {
             })}
           </ul>
         )}
+
+        <Footer />
       </div>
     </div>
   );
