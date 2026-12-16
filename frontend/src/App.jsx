@@ -38,6 +38,52 @@ function getSafeUrl(url = "") {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+function Footer() {
+  const socials = [
+    { label: "GitHub", href: "https://github.com/Arijittatai" },
+    { label: "LinkedIn", href: "https://www.linkedin.com/in/arijit-gantait" },
+    { label: "Instagram", href: "https://www.instagram.com/_arijitgantait_" },
+  ];
+
+  return (
+    <footer
+      style={{
+        maxWidth: "840px",
+        margin: "44px auto 0",
+        paddingTop: "20px",
+        borderTop: "1px solid #1e293b",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: "12px",
+        flexWrap: "wrap",
+        fontSize: "13px",
+        color: "#94a3b8",
+      }}
+    >
+      <div>© {new Date().getFullYear()} Arijit Gantait. All rights reserved.</div>
+
+      <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
+        {socials.map((item) => (
+          <a
+            key={item.label}
+            href={item.href}
+            target="_blank"
+            rel="noreferrer"
+            style={{
+              color: "#94a3b8",
+              textDecoration: "none",
+              fontWeight: 500,
+            }}
+          >
+            {item.label}
+          </a>
+        ))}
+      </div>
+    </footer>
+  );
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("token") || "");
   const [user, setUser] = useState(() => {
