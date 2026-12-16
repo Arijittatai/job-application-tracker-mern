@@ -14,7 +14,6 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev_secret_key";
 app.use(cors());
 app.use(express.json());
 
-// Auth middleware
 function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ")
@@ -38,7 +37,6 @@ app.get("/", (req, res) => {
   res.json({ status: "OK", message: "Job Application Tracker API is running" });
 });
 
-// Signup
 app.post("/auth/signup", async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -84,7 +82,6 @@ app.post("/auth/signup", async (req, res) => {
   }
 });
 
-// Login
 app.post("/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -127,7 +124,6 @@ app.post("/auth/login", async (req, res) => {
   }
 });
 
-// Get all applications for logged-in user
 app.get("/applications", authMiddleware, async (req, res) => {
   try {
     const apps = await Application.find({ userId: req.userId }).sort({
@@ -135,11 +131,12 @@ app.get("/applications", authMiddleware, async (req, res) => {
     });
     res.json(apps);
   } catch (err) {
-    res.status(500).json({ error: err.message || "Failed to fetch applications." });
+    res
+      .status(500)
+      .json({ error: err.message || "Failed to fetch applications." });
   }
 });
 
-// Create application
 app.post("/applications", authMiddleware, async (req, res) => {
   try {
     const { company, role, status, location, notes } = req.body;
@@ -165,7 +162,6 @@ app.post("/applications", authMiddleware, async (req, res) => {
   }
 });
 
-// Update application status
 app.patch("/applications/:id", authMiddleware, async (req, res) => {
   try {
     const updated = await Application.findOneAndUpdate(
@@ -184,7 +180,6 @@ app.patch("/applications/:id", authMiddleware, async (req, res) => {
   }
 });
 
-// Delete application
 app.delete("/applications/:id", authMiddleware, async (req, res) => {
   try {
     const deleted = await Application.findOneAndDelete({

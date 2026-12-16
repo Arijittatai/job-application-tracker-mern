@@ -1,7 +1,13 @@
-import mongoose from "mongoose";
+const mongoose = require("mongoose");
 
 const applicationSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
     company: {
       type: String,
       required: true,
@@ -12,11 +18,6 @@ const applicationSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
     status: {
       type: String,
       enum: ["Applied", "OA/Test", "Interview", "Offer", "Rejected"],
@@ -24,18 +25,18 @@ const applicationSchema = new mongoose.Schema(
     },
     location: {
       type: String,
-      default: "Remote",
       trim: true,
+      default: "",
     },
     notes: {
       type: String,
-      default: "",
       trim: true,
+      default: "",
     },
   },
   { timestamps: true }
 );
 
-const Application = mongoose.model("Application", applicationSchema);
-
-export default Application;
+module.exports =
+  mongoose.models.Application ||
+  mongoose.model("Application", applicationSchema);
