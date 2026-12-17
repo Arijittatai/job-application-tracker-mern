@@ -34,3 +34,9 @@ mern-project/
 ├── .gitignore
 ├── package.json
 └── README.md
+## Live Demo
+🔗 [job-application-tracker-mern.vercel.app](https://job-application-tracker-mern.vercel.app/)
+
+## Author
+**Arijit Gantait**
+- GitHub: [@Arijittatai](https://github.com/Arijittatai)
